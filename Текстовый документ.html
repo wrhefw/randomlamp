@@ -225,6 +225,9 @@
     <button class="btn btn-secondary" id="toggleCalcBtn">📊 Свернуть калькулятор</button>
 </div>
 
+<!-- Кнопка для открытия свёрнутого калькулятора -->
+<button class="btn btn-secondary" id="openCalcBtn" style="display: none; position: absolute; bottom: 20px; right: 20px; z-index: 10; padding: 12px 20px;">🧮 Калькулятор 3D печати</button>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
@@ -510,12 +513,23 @@
 
     document.getElementById('toggleCalcBtn').onclick = () => {
         const panel = document.getElementById('calcPanel');
+        const openBtn = document.getElementById('openCalcBtn');
         if (panel.style.display === 'none') {
             panel.style.display = 'block';
+            openBtn.style.display = 'none';
             document.getElementById('toggleCalcBtn').textContent = '📊 Свернуть калькулятор';
         } else {
             panel.style.display = 'none';
+            openBtn.style.display = 'block';
         }
+    };
+
+    document.getElementById('openCalcBtn').onclick = () => {
+        const panel = document.getElementById('calcPanel');
+        const openBtn = document.getElementById('openCalcBtn');
+        panel.style.display = 'block';
+        openBtn.style.display = 'none';
+        document.getElementById('toggleCalcBtn').textContent = '📊 Свернуть калькулятор';
     };
 
     init();
