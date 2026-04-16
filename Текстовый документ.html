@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🪔 Генератор 3D-ламп</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: radial-gradient(circle at 50% 50%, #1a1a2e 0%, #0f0c29 100%);
+            min-height: 100vh; color: #fff; overflow: hidden;
+        }
+        #canvas-container { width: 100vw; height: 100vh; position: relative; }
+        canvas { display: block; }
+
+        .ui-panel {
+            position: absolute; top: 20px; left: 20px; z-index: 10;
+            background: rgba(15, 12, 41, 0.85); backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px;
+            padding: 20px; width: 320px; max-width: 90vw;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+        .ui-panel h1 {
+            font-size: 20px; margin-bottom: 4px;
+            background: linear-gradient(90deg, #f9d423, #ff4e50);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .subtitle { font-size: 12px; color: rgba(255,255,255,0.5); margin-bottom: 14px; }
+
+        .btn {
+            width: 100%; padding: 12px; border: none; border-radius: 12px;
+            font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.2s;
+            text-transform: uppercase; letter-spacing: 0.5px;
+        }
+        .btn-generate {
+            background: linear-gradient(135deg, #f9d423, #ff4e50); color: #111;
+            box-shadow: 0 4px 15px rgba(249,212,35,0.3);
+        }
+        .btn-generate:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(249,212,35,0.5); }
+        .btn-generate:active { transform: translateY(0); }
+
+        .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+        .btn-secondary {
+            background: rgba(255,255,255,0.08); color: #fff;
+            border: 1px solid rgba(255,255,255,0.15); font-size: 12px; padding: 10px;
+        }
+        .btn-secondary:hover { background: rgba(255,255,255,0.15); }
+
+        .lamp-info {
+            margin-top: 14px; padding: 12px; background: rgba(255,255,255,0.05);
+            border-radius: 10px; font-size: 13px;
+        }
+        .info-row { display: flex; justify-content: space-between; padding: 4px 0; }
+        .info-row .label { color: rgba(255,255,255,0.6); }
+        .info-row .value { color: #f9d423; font-weight: 600; }
+
+        .counter {
+            position: absolute; top: 20px; right: 20px; z-index: 10;
+            background: rgba(0,0,0,0.4); padding: 8px 14px; border-radius: 20px;
+            font-size: 12px; color: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.1);
+        }
+        .counter strong { color: #f9d423; }
+
+        .hint {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 10;
+            background: rgba(0,0,0,0.4); padding: 8px 16px; border-radius: 20px;
+            font-size: 12px; color: rgba(255,255,255,0.6); display: flex; gap: 15px;
+        }
+    </style>
+</head>
+<body>
+<div id="canvas-container"></div>
+
+<div class="ui-panel">
+    <h1>🪔 Генератор 3D-ламп</h1>
+    <p class="subtitle">Каждая лампа уникальна. Нажмите кнопку для создания новой модели.</p>
+    <button class="btn btn-generate" id="generateBtn">✨ Сгенерировать</button>
+    <div class="btn-row">
+        <button class="btn btn-secondary" id="btnRotate">🔄 Авто-вращение</button>
+        <button class="btn btn-secondary" id="btnLight">💡 Свет</button>
+        <button class="btn btn-secondary" id="btnWire">🔲 Каркас</button>
+    </div>
+    <div class="lamp-info">
+        <div id="infoContent"></div>
+    </div>
+</div>
+
+<div class="counter">Создано: <strong id="counter">0</strong></div>
+<div class="hint">
+    <span>🖱️ Вращение</span>
+    <span>🔍 Зум</span>
+    <span>📱 Тач</span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+    let scene, camera, renderer, controls;
+    let lampGroup, pointLight, ambientLight, dirLight;
+    let autoRotate = true, lampLightOn = true, wireframeMode = false;
+    let generationCount = 0;
+
+    const rand = (min, max) => Math.random() * (max - min) + min;
+    const randInt = (min, max) => Math.floor(rand(min, max + 1));
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+    function init() {
+        scene = new THREE.Scene();
+
+        camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+        camera.position.set(4, 3, 5);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.6;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = autoRotate;
+        controls.autoRotateSpeed = 1.5;
+        controls.target.set(0, 1.5, 0);
+
+        ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        dirLight = new THREE.DirectionalLight(0xffffff, 0.4);
+        dirLight.position.set(5, 8, 5);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.set(2048, 2048);
+        scene.add(dirLight);
+
+        const rimLight = new THREE.DirectionalLight(0x4466ff, 0.15);
+        rimLight.position.set(-5, 4, -5);
+        scene.add(rimLight);
+
+        const floor = new THREE.Mesh(
+            new THREE.PlaneGeometry(20, 20),
+            new THREE.MeshStandardMaterial({ color: 0x151525, roughness: 0.9, metalness: 0.1 })
+        );
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+        scene.add(new THREE.GridHelper(10, 20, 0x2a2a40, 0x1a1a30));
+
+        window.addEventListener('resize', () => {
+            camera.aspect = innerWidth / innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(innerWidth, innerHeight);
+        });
+
+        animate();
+        generateRandomLamp();
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+    }
+
+    // 🔑 Исправление: добавлен параметр side
+    function makeMat(color, metal = 0.3, rough = 0.5, emissive = 0x000000, emissiveInt = 0, side = THREE.FrontSide) {
+        return new THREE.MeshStandardMaterial({
+            color, metalness: metal, roughness: rough,
+            emissive, emissiveIntensity: emissiveInt,
+            side, wireframe: wireframeMode
+        });
+    }
+
+    function castShadow(m) { m.castShadow = true; m.receiveShadow = true; return m; }
+
+    function createBase(type, color) {
+        let geo;
+        const h = rand(0.15, 0.35);
+        const r = rand(0.35, 0.75);
+        switch(type) {
+            case 'cylinder': geo = new THREE.CylinderGeometry(r*0.85, r, h, 32); break;
+            case 'box': geo = new THREE.BoxGeometry(r, h, r); break;
+            case 'sphere': geo = new THREE.SphereGeometry(r*0.8, 32, 32); break;
+            case 'cone': geo = new THREE.CylinderGeometry(0.02, r, h, 24); break;
+            default: geo = new THREE.CylinderGeometry(r*0.8, r, h, randInt(8, 24));
+        }
+        const mat = makeMat(color, rand(0.4, 0.9), rand(0.1, 0.3));
+        const mesh = castShadow(new THREE.Mesh(geo, mat));
+        mesh.position.y = type === 'sphere' ? r*0.6 : h/2;
+        return mesh;
+    }
+
+    function createPole(type, color, startY, targetY) {
+        const group = new THREE.Group();
+        const height = targetY - startY;
+        const mat = makeMat(color, rand(0.5, 0.9), rand(0.1, 0.3));
+
+        if (type === 'straight') {
+            const geo = new THREE.CylinderGeometry(0.04, 0.05, height, 12);
+            const m = castShadow(new THREE.Mesh(geo, mat));
+            m.position.y = startY + height/2;
+            group.add(m);
+        } else if (type === 'tapered') {
+            const geo = new THREE.CylinderGeometry(0.03, 0.06, height, 12);
+            const m = castShadow(new THREE.Mesh(geo, mat));
+            m.position.y = startY + height/2;
+            group.add(m);
+        } else if (type === 'segmented') {
+            const segs = randInt(2, 4);
+            const segH = height / segs;
+            let curY = startY;
+            for(let i=0; i<segs; i++) {
+                const r = 0.04 * (1 - i*0.15);
+                const geo = new THREE.CylinderGeometry(r, r*1.1, segH, 12);
+                const m = castShadow(new THREE.Mesh(geo, mat));
+                m.position.y = curY + segH/2;
+                group.add(m);
+                curY += segH;
+            }
+        } else {
+            const curve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0, startY, 0),
+                new THREE.Vector3(rand(-0.15, 0.15), startY + height*0.5, 0),
+                new THREE.Vector3(0, targetY, 0)
+            ]);
+            const geo = new THREE.TubeGeometry(curve, 32, 0.035, 12, false);
+            const m = castShadow(new THREE.Mesh(geo, mat));
+            group.add(m);
+        }
+        return group;
+    }
+
+    function createShade(type, baseColor, lightColor) {
+        const group = new THREE.Group();
+        const h = rand(0.4, 0.85);
+        const rBottom = rand(0.25, 0.55);
+        const rTop = rand(0.08, 0.25);
+        
+        // 🔑 Здесь применяется THREE.DoubleSide, чтобы стенки не были прозрачными изнутри
+        const mat = makeMat(baseColor, rand(0.1, 0.3), rand(0.4, 0.7), lightColor, rand(0.4, 0.9), THREE.DoubleSide);
+
+        let geo;
+        switch(type) {
+            case 'cone': geo = new THREE.ConeGeometry(rBottom, h, 32, 1, true); break;
+            case 'cylinder': geo = new THREE.CylinderGeometry(rBottom, rBottom, h, 32, 1, true); break;
+            case 'empire': geo = new THREE.CylinderGeometry(rTop, rBottom, h, 32, 1, true); break;
+            case 'drum':
+                geo = new THREE.CylinderGeometry(rBottom, rBottom, h, 32, 1, true);
+                group.add(castShadow(new THREE.Mesh(geo, mat)));
+                const ringGeo = new THREE.TorusGeometry(rBottom, 0.012, 8, 48);
+                const ringMat = makeMat(0x888888, 0.8, 0.2);
+                const r1 = new THREE.Mesh(ringGeo, ringMat); r1.rotation.x = Math.PI/2; r1.position.y = h/2;
+                const r2 = r1.clone(); r2.position.y = -h/2;
+                group.add(r1, r2);
+                return group;
+            case 'sphere':
+                geo = new THREE.SphereGeometry(rBottom, 32, 32, 0, Math.PI*2, 0, Math.PI*0.75);
+                mat.transparent = true; mat.opacity = 0.85;
+                break;
+            default: geo = new THREE.CylinderGeometry(rTop, rBottom, h, 32, 1, true);
+        }
+        group.add(castShadow(new THREE.Mesh(geo, mat)));
+        return group;
+    }
+
+    function generateRandomLamp() {
+        if (lampGroup) { scene.remove(lampGroup); if(pointLight) scene.remove(pointLight); }
+        lampGroup = new THREE.Group();
+        generationCount++;
+        document.getElementById('counter').textContent = generationCount;
+
+        const baseType = pick(['cylinder','box','sphere','cone']);
+        const poleType = pick(['straight','tapered','segmented','curved']);
+        const shadeType = pick(['cone','cylinder','empire','drum','sphere']);
+
+        const baseColor = new THREE.Color().setHSL(rand(0,1), rand(0.2,0.6), rand(0.3,0.6));
+        const poleColor = new THREE.Color().setHSL(rand(0,1), rand(0.1,0.4), rand(0.4,0.7));
+        const lightColor = new THREE.Color().setHSL(rand(0.05,0.2), 0.8, 0.5);
+
+        const base = createBase(baseType, baseColor);
+        const baseTop = base.position.y * 2;
+        const totalHeight = rand(2.0, 3.8);
+        const pole = createPole(poleType, poleColor, baseTop, totalHeight - 0.4);
+        
+        const shade = createShade(shadeType, new THREE.Color().setHSL(rand(0,1), rand(0.3,0.8), rand(0.4,0.8)), lightColor);
+        const shadeBox = new THREE.Box3().setFromObject(shade);
+        const shadeH = shadeBox.max.y - shadeBox.min.y;
+        shade.position.y = totalHeight - shadeH/2;
+
+        pointLight = new THREE.PointLight(lightColor, 1.5, 8);
+        pointLight.position.set(0, totalHeight - 0.2, 0);
+        pointLight.castShadow = true;
+        lampGroup.add(pointLight);
+
+        const bulbGeo = new THREE.SphereGeometry(0.06, 16, 16);
+        const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff5e0 });
+        const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+        bulb.position.set(0, totalHeight - 0.25, 0);
+        lampGroup.add(bulb);
+
+        lampGroup.add(base, pole, shade);
+        lampGroup.position.y = -base.position.y;
+
+        scene.add(lampGroup);
+        pointLight.intensity = lampLightOn ? 1.5 : 0;
+
+        controls.target.set(0, totalHeight/2, 0);
+        camera.position.set(4, totalHeight/2 + 1, 4.5);
+
+        updateInfo(baseType, poleType, shadeType, totalHeight, baseColor, poleColor);
+    }
+
+    function updateInfo(bt, pt, st, h, bc, pc) {
+        const names = {
+            cylinder:'Цилиндр', box:'Куб', sphere:'Сфера', cone:'Конус',
+            straight:'Прямая', tapered:'Коническая', segmented:'Сегменты', curved:'Изогнутая',
+            empire:'Империя', drum:'Барабан'
+        };
+        document.getElementById('infoContent').innerHTML = `
+            <div class="info-row"><span class="label">Высота:</span><span class="value">${h.toFixed(2)} м</span></div>
+            <div class="info-row"><span class="label">Основание:</span><span class="value">${names[bt]}</span></div>
+            <div class="info-row"><span class="label">Стойка:</span><span class="value">${names[pt]}</span></div>
+            <div class="info-row"><span class="label">Плафон:</span><span class="value">${names[st]}</span></div>
+        `;
+    }
+
+    document.getElementById('generateBtn').onclick = generateRandomLamp;
+    document.getElementById('btnRotate').onclick = () => { autoRotate = !autoRotate; controls.autoRotate = autoRotate; };
+    document.getElementById('btnLight').onclick = () => {
+        lampLightOn = !lampLightOn;
+        if(pointLight) pointLight.intensity = lampLightOn ? 1.5 : 0;
+    };
+    document.getElementById('btnWire').onclick = () => {
+        wireframeMode = !wireframeMode;
+        scene.traverse(c => { if(c.isMesh && c.material) c.material.wireframe = wireframeMode; });
+    };
+
+    init();
+</script>
+</body>
+</html>
