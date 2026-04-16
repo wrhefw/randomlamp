@@ -62,10 +62,70 @@
         }
         .counter strong { color: #f9d423; }
 
-        .hint {
-            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 10;
-            background: rgba(0,0,0,0.4); padding: 8px 16px; border-radius: 20px;
-            font-size: 12px; color: rgba(255,255,255,0.6); display: flex; gap: 15px;
+        /* Стили калькулятора 3D печати */
+        .calculator-panel {
+            position: absolute; bottom: 20px; right: 20px; z-index: 10;
+            background: rgba(15, 12, 41, 0.9); backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px;
+            padding: 20px; width: 340px; max-width: 90vw; max-height: 80vh;
+            overflow-y: auto; box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+        .calculator-panel h2 {
+            font-size: 18px; margin-bottom: 4px;
+            background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .calc-section {
+            margin: 12px 0;
+        }
+        .calc-section label {
+            display: block; font-size: 13px; color: rgba(255,255,255,0.8);
+            margin-bottom: 6px;
+        }
+        .calc-section input[type="number"] {
+            width: 100%; padding: 10px; border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.08); color: #fff;
+            font-size: 14px;
+        }
+        .calc-section input[type="number"]:focus {
+            outline: none; border-color: #3a7bd5; background: rgba(255,255,255,0.12);
+        }
+        .calc-section input[type="range"] {
+            width: 70%; vertical-align: middle;
+        }
+        .calc-section span#infillValue {
+            color: #00d2ff; font-weight: 600; margin-left: 8px;
+        }
+        .btn-calculate {
+            width: 100%; padding: 12px; border: none; border-radius: 12px;
+            font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.2s;
+            background: linear-gradient(135deg, #00d2ff, #3a7bd5); color: #fff;
+            box-shadow: 0 4px 15px rgba(0,210,255,0.3); margin-top: 8px;
+        }
+        .btn-calculate:hover {
+            transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,210,255,0.5);
+        }
+        .result-box {
+            margin-top: 16px; padding: 14px;
+            background: rgba(0,210,255,0.1); border-radius: 12px;
+            border: 1px solid rgba(0,210,255,0.2);
+        }
+        .result-row {
+            display: flex; justify-content: space-between; padding: 6px 0;
+            font-size: 13px;
+        }
+        .result-label { color: rgba(255,255,255,0.6); }
+        .result-value { color: #00d2ff; font-weight: 600; }
+        .result-row.total {
+            padding-top: 10px; margin-top: 6px; border-top: 1px solid rgba(255,255,255,0.1);
+            font-size: 16px;
+        }
+        .result-row.total .result-value {
+            color: #f9d423; font-size: 18px;
+        }
+        .result-divider {
+            height: 1px; background: rgba(255,255,255,0.1); margin: 8px 0;
         }
     </style>
 </head>
@@ -87,11 +147,75 @@
 </div>
 
 <div class="counter">Создано: <strong id="counter">0</strong></div>
-<div class="hint">
-    <span>🖱️ Вращение</span>
-    <span>🔍 Зум</span>
-    <span>📱 Тач</span>
+
+<!-- Калькулятор 3D печати -->
+<div class="calculator-panel" id="calcPanel">
+    <h2>🧮 Калькулятор 3D печати</h2>
+    <p class="subtitle">Рассчитайте стоимость печати вашей модели</p>
+    
+    <div class="calc-section">
+        <label>💰 Стоимость пластика (₽/кг):</label>
+        <input type="number" id="plasticCost" value="1500" min="0" step="100">
+    </div>
+    
+    <div class="calc-section">
+        <label>⚡ Стоимость электроэнергии (₽/кВт·ч):</label>
+        <input type="number" id="electricityCost" value="5" min="0" step="0.5">
+    </div>
+    
+    <div class="calc-section">
+        <label>🖨️ Мощность принтера (Вт):</label>
+        <input type="number" id="printerPower" value="200" min="0" step="50">
+    </div>
+    
+    <div class="calc-section">
+        <label>⏱️ Время печати (часов):</label>
+        <input type="number" id="printTime" value="5" min="0" step="0.5">
+    </div>
+    
+    <div class="calc-section">
+        <label>⚖️ Вес модели (грамм):</label>
+        <input type="number" id="modelWeight" value="100" min="0" step="1">
+    </div>
+    
+    <div class="calc-section">
+        <label>📐 Заполнение (%):</label>
+        <input type="range" id="infill" value="20" min="0" max="100" step="5">
+        <span id="infillValue">20%</span>
+    </div>
+    
+    <div class="calc-section">
+        <label>🔧 Амортизация (₽/час):</label>
+        <input type="number" id="amortization" value="50" min="0" step="10">
+    </div>
+    
+    <button class="btn btn-calculate" id="calculateBtn">💵 Рассчитать стоимость</button>
+    
+    <div class="result-box" id="resultBox" style="display: none;">
+        <div class="result-row">
+            <span class="result-label">Стоимость пластика:</span>
+            <span class="result-value" id="plasticTotal">0 ₽</span>
+        </div>
+        <div class="result-row">
+            <span class="result-label">Электроэнергия:</span>
+            <span class="result-value" id="electricityTotal">0 ₽</span>
+        </div>
+        <div class="result-row">
+            <span class="result-label">Амортизация:</span>
+            <span class="result-value" id="amortizationTotal">0 ₽</span>
+        </div>
+        <div class="result-divider"></div>
+        <div class="result-row total">
+            <span class="result-label">Итого:</span>
+            <span class="result-value total" id="grandTotal">0 ₽</span>
+        </div>
+    </div>
+    
+    <button class="btn btn-secondary" id="toggleCalcBtn">📊 Свернуть калькулятор</button>
 </div>
+
+<!-- Кнопка для открытия свёрнутого калькулятора -->
+<button class="btn btn-secondary" id="openCalcBtn" style="display: none; position: absolute; bottom: 20px; right: 20px; z-index: 10; padding: 12px 20px;">🧮 Калькулятор 3D печати</button>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -337,6 +461,64 @@
     document.getElementById('btnWire').onclick = () => {
         wireframeMode = !wireframeMode;
         scene.traverse(c => { if(c.isMesh && c.material) c.material.wireframe = wireframeMode; });
+    };
+
+    // Калькулятор 3D печати
+    const infillSlider = document.getElementById('infill');
+    const infillValue = document.getElementById('infillValue');
+    
+    infillSlider.oninput = () => {
+        infillValue.textContent = infillSlider.value + '%';
+    };
+
+    document.getElementById('calculateBtn').onclick = () => {
+        const plasticCost = parseFloat(document.getElementById('plasticCost').value) || 0;
+        const electricityCost = parseFloat(document.getElementById('electricityCost').value) || 0;
+        const printerPower = parseFloat(document.getElementById('printerPower').value) || 0;
+        const printTime = parseFloat(document.getElementById('printTime').value) || 0;
+        const modelWeight = parseFloat(document.getElementById('modelWeight').value) || 0;
+        const infill = parseFloat(infillSlider.value) || 20;
+        const amortization = parseFloat(document.getElementById('amortization').value) || 0;
+
+        // Расчет стоимости пластика с учетом заполнения
+        const plasticTotal = (plasticCost / 1000) * modelWeight * (infill / 100);
+        
+        // Расчет электроэнергии (мощность в Вт -> кВт)
+        const electricityTotal = (printerPower / 1000) * printTime * electricityCost;
+        
+        // Амортизация
+        const amortizationTotal = amortization * printTime;
+        
+        // Итого
+        const grandTotal = plasticTotal + electricityTotal + amortizationTotal;
+
+        document.getElementById('plasticTotal').textContent = plasticTotal.toFixed(2) + ' ₽';
+        document.getElementById('electricityTotal').textContent = electricityTotal.toFixed(2) + ' ₽';
+        document.getElementById('amortizationTotal').textContent = amortizationTotal.toFixed(2) + ' ₽';
+        document.getElementById('grandTotal').textContent = grandTotal.toFixed(2) + ' ₽';
+        
+        document.getElementById('resultBox').style.display = 'block';
+    };
+
+    document.getElementById('toggleCalcBtn').onclick = () => {
+        const panel = document.getElementById('calcPanel');
+        const openBtn = document.getElementById('openCalcBtn');
+        if (panel.style.display === 'none') {
+            panel.style.display = 'block';
+            openBtn.style.display = 'none';
+            document.getElementById('toggleCalcBtn').textContent = '📊 Свернуть калькулятор';
+        } else {
+            panel.style.display = 'none';
+            openBtn.style.display = 'block';
+        }
+    };
+
+    document.getElementById('openCalcBtn').onclick = () => {
+        const panel = document.getElementById('calcPanel');
+        const openBtn = document.getElementById('openCalcBtn');
+        panel.style.display = 'block';
+        openBtn.style.display = 'none';
+        document.getElementById('toggleCalcBtn').textContent = '📊 Свернуть калькулятор';
     };
 
     init();
